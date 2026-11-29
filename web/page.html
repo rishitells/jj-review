@@ -106,8 +106,15 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2
 /* In preview the diff is only its header: the header itself stays at the top while the rendered file scrolls under it. */
 .file[data-preview] diffs-container { position: sticky; top: 0; z-index: 1; }
 .preview { padding: 20px 28px 28px; font: 400 14.5px/1.7 var(--font); color: var(--text); }
-/* Prose keeps a reading width; code blocks and diagrams take the file's full width. */
-.preview > :not([data-markdown="code-block"]) { max-width: 80ch; }
+/* Prose keeps a reading width; tables, code blocks and diagrams take the file's full width. */
+.preview > :not([data-markdown="code-block"], [data-markdown="table"]) { max-width: 80ch; }
+/* A table keeps its words whole (the preview lets text break anywhere, which squeezed columns down to letters): its
+   columns size to their words, it takes the file's width, and a wider one scrolls sideways. */
+.preview [data-markdown="table"] { max-width: 100%; width: max-content; overflow-wrap: break-word; font-size: 13.5px; line-height: 1.6; }
+.preview :is(th, td) { padding: 8px 12px; border-color: var(--line); text-align: left; vertical-align: top; }
+.preview th { background: var(--file-band); color: var(--text); vertical-align: bottom; }
+/* Links and code in a cell may break anywhere, so one long URL or identifier can't claim a column's width. */
+.preview :is(th, td) :is(a, code) { overflow-wrap: anywhere; }
 .preview :is(pre, code) { font-family: var(--mono); }
 /* A code block's frame and header read like a file's: a tinted band with the language and quiet Copy and Download. */
 .preview [data-markdown="code-block"] { border-color: var(--line); border-radius: 8px; }
