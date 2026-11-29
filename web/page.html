@@ -85,8 +85,26 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2
 .file diffs-container { display: block; }
 /* In preview the diff is only its header: the header itself stays at the top while the rendered file scrolls under it. */
 .file[data-preview] diffs-container { position: sticky; top: 0; z-index: 1; }
-.preview { padding: 20px 28px 28px; max-width: 80ch; font: 400 14.5px/1.7 var(--font); color: var(--text); }
+.preview { padding: 20px 28px 28px; font: 400 14.5px/1.7 var(--font); color: var(--text); }
+/* Prose keeps a reading width; code blocks and diagrams take the file's full width. */
+.preview > :not([data-markdown="code-block"]) { max-width: 80ch; }
 .preview :is(pre, code) { font-family: var(--mono); }
+/* A code block's frame and header read like a file's: a tinted band with the language and quiet Copy and Download. */
+.preview [data-markdown="code-block"] { border-color: var(--line); border-radius: 8px; }
+.preview [data-markdown="code-header"] { align-items: center; padding: 5px 8px 5px 14px; background: var(--file-band);
+  border-bottom-color: var(--line); font: 450 12px/1.6 var(--mono); color: var(--text-3); }
+.preview [data-markdown="code-header"] > span:last-child { display: inline-flex; gap: 2px; }
+.preview [data-markdown="code-header"] button { padding: 2px 8px; border: 0; border-radius: 6px; background: none;
+  font: 500 12px/1.6 var(--font); color: var(--text-3); cursor: pointer; }
+.preview [data-markdown="code-header"] button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.preview [data-markdown="code-header"] button:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px; }
+/* A Mermaid diagram sits in the code block's frame, drawn in the page's ink: boxes in its surfaces, lines a softer
+   ink, the accent its green. */
+.preview [data-markdown="mermaid"] { padding: 24px; }
+.preview .pele { --pele-bg: var(--bg); --pele-fg: var(--text); --pele-muted: var(--text-3);
+  --pele-line: color-mix(in oklab, var(--text) 55%, var(--bg)); --pele-surface: var(--surface-2);
+  --pele-surface-alt: color-mix(in oklab, var(--text) 10%, var(--bg)); --pele-border: color-mix(in oklab, var(--text) 24%, var(--bg));
+  --pele-accent: var(--bar); --pele-font: var(--font); --pele-font-mono: var(--mono); --pele-radius: 6px; }
 .tree { --trees-bg-override: var(--bg); --trees-search-bg-override: var(--bg); --trees-input-bg-override: var(--bg); --trees-font-family-override: var(--font); --trees-font-weight-regular-override: 400;
   /* The tree's own palette is a faint grey; it takes the page's ink, and status colours from the page's palette. */
   --trees-fg-override: var(--text-2); --trees-fg-muted-override: var(--text-3); --trees-selected-fg-override: var(--text);

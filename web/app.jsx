@@ -4,6 +4,8 @@ import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Markdown } from "@pierre/words/react";
+import { createMermaidPlugin } from "@pierre/words/mermaid";
+import { render as renderMermaid } from "pele";
 import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
 
 import { THEME_GROUPS, THEMES, themeOf } from "./themes/themes.js";
@@ -59,7 +61,29 @@ function parsedDiff(file) {
   return parsed;
 }
 
-const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
+// Markdown files and Mermaid diagram files open in Preview; a diagram file previews as one diagram.
+const previewKind = (path) => (/\.(md|markdown)$/i.test(path) ? "markdown" : /\.(mmd|mermaid)$/i.test(path) ? "mermaid" : null);
+const previewSource = (kind, text) => (kind === "mermaid" ? `\`\`\`\`mermaid\n${text}\n\`\`\`\`\n` : text);
+
+// Mermaid blocks in a Markdown preview are drawn as diagrams (Pele, through Pierre's plugin), at their own size in the
+// page's fonts; the page's styles give them its colours, so they follow the theme and mode without being drawn again.
+// A diagram shrinks to fit its frame down to three quarters of its size, where its labels still read; past that it
+// scrolls sideways instead.
+const drawMermaid = {
+  render(code, options) {
+    const drawn = renderMermaid(code, options);
+    const fit = `max-width:100%;min-width:${Math.ceil(drawn.width * 0.75)}px;height:auto;`;
+    return { ...drawn, svg: drawn.svg.replace(' style="', ` style="${fit}`) };
+  },
+};
+const MARKDOWN_PLUGINS = {
+  mermaid: createMermaidPlugin(drawMermaid, {
+    fontFamily: '"Fixel", system-ui, sans-serif',
+    fontFamilyMono: '"JetBrains Mono", monospace',
+    fontSize: 14,
+    responsive: false,
+  }),
+};
 
 function ChangeId({ change }) {
   return (
@@ -185,8 +209,8 @@ function FileBlock({ file, display, themeId, mode, viewed, previewed, onToggleVi
   useEffect(() => setFold(null), [viewed]);
   const folded = fold ?? viewed;
   const fileDiff = parsedDiff(file);
-  const markdown = isMarkdown(file.path);
-  const showPreview = markdown && previewed && !folded;
+  const kind = previewKind(file.path);
+  const showPreview = Boolean(kind) && previewed && !folded;
   return (
     <section className="file" data-path={file.path} data-preview={showPreview || undefined} data-folded={folded || undefined} ref={ref}>
       {near ? (
@@ -209,7 +233,7 @@ function FileBlock({ file, display, themeId, mode, viewed, previewed, onToggleVi
           )}
           renderHeaderMetadata={() => (
             <span className="file-actions">
-              {markdown && (
+              {kind && (
                 <span className="show" role="group" aria-label="Show">
                   <Toggle label="Diff" pressed={!previewed} onChange={() => onTogglePreview(file.path, false)} />
                   <Toggle label="Preview" pressed={previewed} onChange={() => onTogglePreview(file.path, true)} />
@@ -239,8 +263,8 @@ function FileBlock({ file, display, themeId, mode, viewed, previewed, onToggleVi
         <div style={{ height: estimatedHeight(fileDiff, folded, display.diffStyle) }} />
       )}
       {near && showPreview && (
-        <Markdown className="preview" mode="static">
-          {file.status === "deleted" ? file.old : file.new}
+        <Markdown className="preview" mode="static" plugins={MARKDOWN_PLUGINS}>
+          {previewSource(kind, file.status === "deleted" ? file.old : file.new)}
         </Markdown>
       )}
     </section>

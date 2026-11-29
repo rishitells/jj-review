@@ -8,6 +8,7 @@
     "@pierre/trees": "1.0.0",
     "@pierre/words": "0.3.0",
     "esbuild": "0.25.10",
+    "pele": "1.13.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "react-resizable-panels": "4.24.1"
