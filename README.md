@@ -9,7 +9,8 @@ and keeps it current until you stop it with Ctrl-C.
   and the chain each scroll in their own pane, the tree above so its rows stay put when another change opens; the
   divider between them resizes them and is remembered.
   Viewed files carry a tick, and a count sits under the tree. A "Live" badge turns to "Reconnecting" when the server
-  stops. The divider resizes the sidebar and the width is remembered.
+  stops. The divider resizes the sidebar and the width is remembered. The toggle at its top (or ⌘B / Ctrl+B) folds it
+  to a rail and opens it again at that width.
 - **Right:** a slim bar with the picked change's id, commit and counts and the display toggles, then every file's diff
   ([@pierre/diffs](https://diffs.com)): single or split view (single by default), word-level changes, sticky file
   headers, and folded unchanged lines that open on click. Clicking a file in the tree scrolls to it.

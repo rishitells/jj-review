@@ -33,6 +33,26 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2
 .page { height: 100%; }
 .side-panel, .main-panel { display: flex; min-width: 0; min-height: 0; }
 .side { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; padding: 16px 12px 0; }
+/* The sidebar's top row: the repository and its Live badge, and the toggle that folds the sidebar to a rail. */
+.side-panel { container: sidebar / inline-size; overflow: hidden; }
+.side-top { display: flex; align-items: flex-start; gap: 8px; }
+.side-top .eyebrow { flex: 1; min-width: 0; }
+.side-toggle { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; margin: -5px -4px 0 0; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
+.side-toggle:hover { color: var(--text); background: var(--surface-2); }
+.side-toggle:focus-visible { outline: 2px solid var(--bar); outline-offset: -2px; }
+.side-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+/* Folded to the rail (decided by its width, so the look changes in the same frame as the width): only the toggle. */
+@container sidebar (max-width: 8rem) {
+  .side { padding-inline: 0; }
+  /* !important: the files and changes split is a panel group, which sets its display inline. */
+  .side > :not(.side-top), .side-top .eyebrow { display: none !important; }
+  .side-top { justify-content: center; }
+  .side-toggle { margin: -5px 0 0; }
+}
+/* While the sidebar folds or opens from its toggle, the panels slide to their new widths; dragging never slides. */
+.page[data-sliding] > * { transition: flex-grow 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .page[data-sliding] > * { transition: none; } }
 .main { flex: 1; }
 .resizer { width: 1px; background: var(--line); position: relative; outline: none; }
 .resizer::after { content: ""; position: absolute; inset: 0 -3px; }

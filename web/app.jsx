@@ -2,11 +2,12 @@ import { parseDiffFromFile } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Markdown } from "@pierre/words/react";
 import { createMermaidPlugin } from "@pierre/words/mermaid";
 import { render as renderMermaid } from "pele";
-import { Group, Panel, Separator, useDefaultLayout } from "react-resizable-panels";
+import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-resizable-panels";
 
 import { THEME_GROUPS, THEMES, themeOf } from "./themes/themes.js";
 
@@ -153,8 +154,14 @@ const baseOptions = {
   preferredHighlighter: "highlights",
   lineHoverHighlight: "number",
   // Each file reads as one block: its header is a tinted band with a rule under it (the box is styled on the page).
-  unsafeCSS:
-    "[data-diffs-header] { background: var(--file-band); box-shadow: inset 0 -1px 0 var(--line); } [data-title] { font-weight: 500; }",
+  // When the box is narrow the name keeps room to be read and the counts and buttons wrap under it, instead of the name
+  // shrinking to nothing under them.
+  unsafeCSS: [
+    "[data-diffs-header] { background: var(--file-band); box-shadow: inset 0 -1px 0 var(--line); flex-wrap: wrap; row-gap: 6px; }",
+    "[data-title] { font-weight: 500; }",
+    "[data-header-content] { flex: 1 1 12rem; min-width: min(12rem, 100%); overflow: hidden; }",
+    "[data-metadata] { flex-wrap: wrap; margin-inline-start: auto; }",
+  ].join(" "),
 };
 
 // One options object per file and display combination, so a file's diff sees the same object until something changes.
@@ -546,6 +553,45 @@ function useLiveData(initial) {
   return [data, status];
 }
 
+// The sidebar folds to a rail with only its toggle: a choice of its own, kept in this browser with the open width, so
+// dragging only resizes the open sidebar (it never folds it) and a reload while folded still knows how wide to open.
+const SIDEBAR = { default: 320, min: 220, rail: 52 };
+const sidebarKept = () => ({ collapsed: false, ...stored("jj-review:sidebar", {}) });
+const keepSidebar = (next) => store("jj-review:sidebar", { ...sidebarKept(), ...next });
+
+// Runs a change to the panels' sizes with them sliding to their new widths rather than jumping (never while dragging,
+// and not with reduced motion): the group carries data-sliding until the move ends.
+function slide(group, change) {
+  if (!group || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return change();
+  group.dataset.sliding = "";
+  const done = () => {
+    delete group.dataset.sliding;
+    group.removeEventListener("transitionend", done);
+  };
+  group.addEventListener("transitionend", done);
+  setTimeout(done, 400);
+  change();
+}
+
+function SidebarToggle({ collapsed, onToggle }) {
+  return (
+    <button
+      type="button"
+      className="side-toggle"
+      aria-controls="sidebar"
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      title={`${collapsed ? "Expand" : "Collapse"} sidebar (${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl+"}B)`}
+      onClick={onToggle}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="2" y="2.75" width="12" height="10.5" rx="2" />
+        <path d="M6.25 2.75v10.5" />
+      </svg>
+    </button>
+  );
+}
+
 function App({ initial }) {
   const [data, status] = useLiveData(initial);
   const [selected, setSelected] = useState(initial.changes.at(-1)?.change);
@@ -561,6 +607,34 @@ function App({ initial }) {
   usePageTheme(themeId, mode);
   const viewerRef = useRef(null);
   const layout = useDefaultLayout({ id: "review-layout", storage: localStorage, onlySaveAfterUserInteractions: true });
+  const pageRef = useRef(null);
+  const sidePanel = usePanelRef();
+  const [collapsed, setCollapsed] = useState(() => sidebarKept().collapsed);
+  const toggleSidebar = () =>
+    slide(pageRef.current, () => {
+      const folding = !collapsed;
+      // The rail's limits (or the open ones) first, then the width: one slide from the old width to the new.
+      flushSync(() => setCollapsed(folding));
+      keepSidebar({ collapsed: folding });
+      sidePanel.current?.resize(folding ? SIDEBAR.rail : (sidebarKept().width ?? SIDEBAR.default));
+    });
+  const keepWidth = (size) => {
+    const width = Math.round(size.inPixels);
+    if (!collapsed && pageRef.current && !("sliding" in pageRef.current.dataset) && width >= SIDEBAR.min) keepSidebar({ width });
+  };
+  // ⌘B / Ctrl+B folds and opens it, as in editors.
+  const toggleRef = useRef(toggleSidebar);
+  toggleRef.current = toggleSidebar;
+  useEffect(() => {
+    const onKey = (event) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        toggleRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const sideLayout = useDefaultLayout({ id: "side-layout", storage: localStorage, onlySaveAfterUserInteractions: true });
   const chainRef = useRef(null);
 
@@ -609,24 +683,36 @@ function App({ initial }) {
   const dels = change.files.reduce((n, f) => n + f.dels, 0);
 
   return (
-    <Group className="page" orientation="horizontal" id="review-layout" {...layout}>
-      <Panel id="side" defaultSize="320px" minSize="220px" maxSize="60%" className="side-panel">
-        <aside className="side" data-op={data.op}>
-          <p className="eyebrow">
-            {data.repo} · {data.changes.length} {data.changes.length === 1 ? "change" : "changes"}
-            <span
-              className={`live ${status}`}
-              title={
-                status !== "live"
-                  ? "Reconnecting to the review server"
-                  : data.snapshotsOnSave
-                    ? "Follows jj as it changes, and your files as you save them"
-                    : "Follows jj as it changes; saved edits show after the next jj command (turn on jj's watchman snapshot trigger to follow saves)"
-              }
-            >
-              {status === "live" ? "Live" : "Reconnecting"}
-            </span>
-          </p>
+    <Group className="page" orientation="horizontal" id="review-layout" elementRef={pageRef} {...layout}>
+      <Panel
+        id="side"
+        panelRef={sidePanel}
+        defaultSize={collapsed ? SIDEBAR.rail : (sidebarKept().width ?? SIDEBAR.default)}
+        minSize={collapsed ? SIDEBAR.rail : SIDEBAR.min}
+        maxSize={collapsed ? SIDEBAR.rail : "60%"}
+        onResize={keepWidth}
+        className="side-panel"
+      >
+        {/* A container: folded to the rail, it shows only its toggle, decided by its own width in the same frame. */}
+        <aside className="side" id="sidebar" aria-label="Changes and files" data-op={data.op}>
+          <div className="side-top">
+            <p className="eyebrow">
+              {data.repo} · {data.changes.length} {data.changes.length === 1 ? "change" : "changes"}
+              <span
+                className={`live ${status}`}
+                title={
+                  status !== "live"
+                    ? "Reconnecting to the review server"
+                    : data.snapshotsOnSave
+                      ? "Follows jj as it changes, and your files as you save them"
+                      : "Follows jj as it changes; saved edits show after the next jj command (turn on jj's watchman snapshot trigger to follow saves)"
+                }
+              >
+                {status === "live" ? "Live" : "Reconnecting"}
+              </span>
+            </p>
+            <SidebarToggle collapsed={collapsed} onToggle={toggleSidebar} />
+          </div>
           {/* Files above, changes below, each scrolling in its own pane; the divider between them is remembered. */}
           <Group className="side-split" orientation="vertical" id="side-layout" {...sideLayout}>
             <Panel id="files" defaultSize="60%" minSize={120} className="files-pane">
@@ -671,7 +757,8 @@ function App({ initial }) {
           </footer>
         </aside>
       </Panel>
-      <Separator className="resizer" />
+      {/* Folded to its rail, the sidebar keeps its width: only its toggle opens it again. */}
+      <Separator className="resizer" disabled={collapsed} />
       <Panel id="main" className="main-panel">
         <main className="main">
           <header className="head">
