@@ -77,6 +77,15 @@ const drawMermaid = {
     return { ...drawn, svg: drawn.svg.replace(' style="', ` style="${fit}`) };
   },
 };
+// A table squeezed for room shares it out by how much each column could use, so a short label ("Unit 0") wraps while
+// a long column takes the space. A cell of a few words is marked to stay on one line; longer ones wrap as before.
+const SHORT_CELL = 24;
+const markShort = (html) => {
+  const text = html.replace(/<[^>]*>/g, "").replace(/&[#\w]+;/g, "x").trim();
+  return text.length <= SHORT_CELL ? html.replace(/^<(td|th)\b/, "<$1 data-short") : html;
+};
+const MARKDOWN_COMPONENTS = { td: markShort, th: markShort };
+
 const MARKDOWN_PLUGINS = {
   mermaid: createMermaidPlugin(drawMermaid, {
     fontFamily: '"Fixel", system-ui, sans-serif',
@@ -270,7 +279,7 @@ function FileBlock({ file, display, themeId, mode, viewed, previewed, onToggleVi
         <div style={{ height: estimatedHeight(fileDiff, folded, display.diffStyle) }} />
       )}
       {near && showPreview && (
-        <Markdown className="preview" mode="static" plugins={MARKDOWN_PLUGINS}>
+        <Markdown className="preview" mode="static" plugins={MARKDOWN_PLUGINS} components={MARKDOWN_COMPONENTS}>
           {previewSource(kind, file.status === "deleted" ? file.old : file.new)}
         </Markdown>
       )}

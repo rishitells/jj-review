@@ -113,6 +113,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2
 .preview [data-markdown="table"] { max-width: 100%; width: max-content; overflow-wrap: break-word; font-size: 13.5px; line-height: 1.6; }
 .preview :is(th, td) { padding: 8px 12px; border-color: var(--line); text-align: left; vertical-align: top; }
 .preview th { background: var(--file-band); color: var(--text); vertical-align: bottom; }
+.preview :is(th, td)[data-short] { white-space: nowrap; }
 /* Links and code in a cell may break anywhere, so one long URL or identifier can't claim a column's width. */
 .preview :is(th, td) :is(a, code) { overflow-wrap: anywhere; }
 .preview :is(pre, code) { font-family: var(--mono); }
