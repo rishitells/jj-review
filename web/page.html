@@ -126,6 +126,12 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2
   font: 500 12px/1.6 var(--font); color: var(--text-3); cursor: pointer; }
 .preview [data-markdown="code-header"] button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
 .preview [data-markdown="code-header"] button:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px; }
+/* A code block shows all of its lines (the page scrolls, not the block); a long line scrolls sideways, or wraps when
+   Wrap lines is on, as in the diffs. */
+.preview [data-markdown="code-block"] pre { max-height: none; font-size: 12.5px; line-height: 1.75; }
+.preview[data-wrap] [data-markdown="code-block"] :is(pre, pre code) { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Line numbers are a column of their own, so a wrapped line would put them out of step: wrapped, a block shows none. */
+.preview[data-wrap] [data-markdown="code-block"] [data-markdown="line-numbers"] { display: none; }
 /* A Mermaid diagram sits in the code block's frame, drawn in the page's ink: boxes in its surfaces, lines a softer
    ink, the accent its green. */
 .preview [data-markdown="mermaid"] { padding: 24px; }

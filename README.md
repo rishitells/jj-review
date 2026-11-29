@@ -17,7 +17,8 @@ and keeps it current until you stop it with Ctrl-C.
 - **Markdown:** a Markdown file opens in Preview, rendered in place of its diff
   ([@pierre/words](https://diffs.com/docs#words)), with tables, task lists and code; Diff in its header shows the diff.
   Mermaid blocks are drawn as diagrams ([Pele](https://github.com/obsidianmd/pele)) in the page's colours, and a
-  `.mmd` or `.mermaid` file previews as its diagram. A block that doesn't parse shows its code.
+  `.mmd` or `.mermaid` file previews as its diagram. A block that doesn't parse shows its code. Code blocks are
+  highlighted like the diffs, in the picked theme, and shown in full; Wrap lines wraps them too.
 - **Per file:** the chevron before the name folds the file to its header and opens it again. "Viewed" folds the file
   and stays until that file's diff changes, even when the change is rewritten; the chevron still opens a viewed file.
   "Open in" opens the file in your editor, and a line number opens it at that line (a removed line opens the file at

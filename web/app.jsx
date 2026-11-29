@@ -1,10 +1,11 @@
-import { parseDiffFromFile } from "@pierre/diffs";
+import { parseDiffFromFile, resolveTheme } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Markdown } from "@pierre/words/react";
+import { createHighlightsPlugin } from "@pierre/words/highlights";
 import { createMermaidPlugin } from "@pierre/words/mermaid";
 import { render as renderMermaid } from "pele";
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-resizable-panels";
@@ -86,14 +87,40 @@ const markShort = (html) => {
 };
 const MARKDOWN_COMPONENTS = { td: markShort, th: markShort };
 
-const MARKDOWN_PLUGINS = {
-  mermaid: createMermaidPlugin(drawMermaid, {
-    fontFamily: '"Fixel", system-ui, sans-serif',
-    fontFamilyMono: '"JetBrains Mono", monospace',
-    fontSize: 14,
-    responsive: false,
-  }),
-};
+const MERMAID = createMermaidPlugin(drawMermaid, {
+  fontFamily: '"Fixel", system-ui, sans-serif',
+  fontFamilyMono: '"JetBrains Mono", monospace',
+  fontSize: 14,
+  responsive: false,
+});
+
+// Code blocks in a preview are highlighted by the engine the diffs use, in the picked theme: its light and dark sides
+// together, through CSS light-dark(), so they follow the mode as the page does. Until a theme is resolved (the first
+// time it's picked) code shows plain.
+const pluginsByTheme = new Map();
+function useMarkdownPlugins(themeId) {
+  const [, setResolved] = useState(0);
+  useEffect(() => {
+    if (pluginsByTheme.has(themeId)) return;
+    let live = true;
+    const { light, dark } = themeOf(themeId);
+    Promise.all([resolveTheme(light.theme, "highlights"), resolveTheme(dark.theme, "highlights")])
+      .then(([lightTheme, darkTheme]) => {
+        // The engine takes a theme in its own form, which a resolved theme carries as `zed` (as the diffs' backend does).
+        const themes = { light: lightTheme.zed, dark: darkTheme.zed };
+        if (!themes.light || !themes.dark) throw new Error(`${themeId} has no Highlights form`);
+        const code = createHighlightsPlugin({ themes, defaultColor: "light-dark()" });
+        pluginsByTheme.set(themeId, { mermaid: MERMAID, code });
+        if (live) setResolved((n) => n + 1);
+      })
+      .catch((err) => console.error("Code highlighting is off for this theme:", err));
+    return () => {
+      live = false;
+    };
+  }, [themeId]);
+  return pluginsByTheme.get(themeId) ?? PLAIN_PLUGINS;
+}
+const PLAIN_PLUGINS = { mermaid: MERMAID };
 
 function ChangeId({ change }) {
   return (
@@ -218,7 +245,7 @@ function useNearScreen() {
   return [near, ref];
 }
 
-function FileBlock({ file, display, themeId, mode, viewed, previewed, onToggleViewed, onTogglePreview }) {
+function FileBlock({ file, display, themeId, mode, plugins, viewed, previewed, onToggleViewed, onTogglePreview }) {
   const [near, ref] = useNearScreen();
   // A file folds when it's viewed; the chevron overrides that either way until Viewed is toggled again.
   const [fold, setFold] = useState(null);
@@ -279,7 +306,13 @@ function FileBlock({ file, display, themeId, mode, viewed, previewed, onToggleVi
         <div style={{ height: estimatedHeight(fileDiff, folded, display.diffStyle) }} />
       )}
       {near && showPreview && (
-        <Markdown className="preview" mode="static" plugins={MARKDOWN_PLUGINS} components={MARKDOWN_COMPONENTS}>
+        <Markdown
+          className="preview"
+          data-wrap={display.wrap || undefined}
+          mode="static"
+          plugins={plugins}
+          components={MARKDOWN_COMPONENTS}
+        >
           {previewSource(kind, file.status === "deleted" ? file.old : file.new)}
         </Markdown>
       )}
@@ -297,6 +330,7 @@ function forgetOthers(files) {
 
 function Diffs({ change, viewerRef, display, themeId, mode, viewed, onToggleViewed }) {
   useEffect(() => forgetOthers(change.files), [change]);
+  const plugins = useMarkdownPlugins(themeId);
   // Markdown files open in Preview; these are the ones switched to Diff.
   const [diffed, setDiffed] = useState(() => new Set());
   const togglePreview = (path, on) =>
@@ -317,6 +351,7 @@ function Diffs({ change, viewerRef, display, themeId, mode, viewed, onToggleView
             display={display}
             themeId={themeId}
             mode={mode}
+            plugins={plugins}
             viewed={viewed.has(f.path)}
             previewed={!diffed.has(f.path)}
             onToggleViewed={onToggleViewed}
