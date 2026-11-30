@@ -3,6 +3,11 @@
 `jj review` serves [Jujutsu (jj)](https://github.com/jj-vcs/jj) changes as a review page on a local port, opens it,
 and keeps it current until you stop it with Ctrl-C.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img alt="A change open in jj review: the stack and the file tree in the sidebar, one file viewed and folded, and a highlighted diff with word-level changes" src="docs/screenshots/overview-light.png">
+</picture>
+
 - **Left:** the picked change's files as a tree ([@pierre/trees](https://diffs.com)) with git status and search, and
   under it the changes as a chain, newest at the top as in `jj log`, each with its change id (shortest unique prefix
   set off) and subject. The picked change opens in place: its full subject, commit, counts and description. The tree
@@ -33,6 +38,24 @@ and keeps it current until you stop it with Ctrl-C.
   cool or neutral ones (JetBrains and JetBrains Islands, Nightfox and Nordfox among them). A switch on top picks the
   mode: System (follows the computer), Light or Dark. The page takes the theme's background and keeps its own text.
   Both are remembered.
+
+A Markdown file that changed, in Preview: the edited paragraph, list item and table row marked, and arrows in the
+header to move between them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/markdown-changes-dark.png">
+  <img alt="A Markdown preview with its changes marked: an old and a new paragraph, list item and table row, tinted red and green" src="docs/screenshots/markdown-changes-light.png">
+</picture>
+
+A new Markdown file in Preview, with its Mermaid diagram drawn and its table, in the page's colours.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/diagrams-dark.png">
+  <img alt="A Markdown preview with a Mermaid flowchart drawn and a table" src="docs/screenshots/diagrams-light.png">
+</picture>
+
+The screenshots come from a made-up project that `node scripts/screenshots.mjs` builds and captures, in light and
+dark.
 
 The code comes from git through jj: each change against its first parent. Nothing on the page is written by hand.
 
