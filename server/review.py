@@ -189,7 +189,9 @@ class Review:
 
 def bundle():
     """The page's script, rebuilt when its sources are newer than the last build."""
-    sources = [WEB / "app.jsx", ROOT / "package-lock.json", *(f for f in (WEB / "themes").rglob("*") if f.is_file())]
+    # Every script the page is built from (app.jsx and the modules beside it), its themes, and the packages.
+    scripts = (f for f in WEB.rglob("*") if f.is_file() and f.suffix in (".js", ".jsx", ".mjs", ".json"))
+    sources = [ROOT / "package-lock.json", *scripts]
     if BUNDLE.exists() and BUNDLE.stat().st_mtime >= max(s.stat().st_mtime for s in sources):
         return BUNDLE.read_text()
     esbuild = ROOT / "node_modules" / ".bin" / "esbuild"

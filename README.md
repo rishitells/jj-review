@@ -16,6 +16,10 @@ and keeps it current until you stop it with Ctrl-C.
   headers, and folded unchanged lines that open on click. Clicking a file in the tree scrolls to it.
 - **Markdown:** a Markdown file opens in Preview, rendered in place of its diff
   ([@pierre/words](https://diffs.com/docs#words)), with tables, task lists and code; Diff in its header shows the diff.
+  A file that changed previews its new version with the changes marked: added and changed parts tinted green, removed
+  ones put back in place, tinted red and struck through, down to the edited list item or table row. Arrows in the header
+  move between the changes. Both versions are rendered and the renderings compared (`web/richdiff.js`), so a change
+  that renders the same, such as re-wrapping a paragraph, marks nothing and says so. A deleted file opens in Diff.
   Mermaid blocks are drawn as diagrams ([Pele](https://github.com/obsidianmd/pele)) in the page's colours, and a
   `.mmd` or `.mermaid` file previews as its diagram. A block that doesn't parse shows its code. Code blocks are
   highlighted like the diffs, in the picked theme, and shown in full; Wrap lines wraps them too.
@@ -119,7 +123,9 @@ npx skills add rishitells/jj-review -g
   extensions with their licences: JetBrains (Apache 2.0, zed-theme-jetbrains) and the Nightfox family (MIT,
   nightfox.zed).
 - `skill/SKILL.md` is the agent skill: how to turn what you ask for into a revset and start the page.
-- `tests/fuzz.mjs` is the fuzz test (below).
+- `web/richdiff.js` marks what changed in a Markdown preview, by rendering both versions and comparing the results.
+- `tests/fuzz.mjs` is the fuzz test (below); `tests/richdiff.mjs` tests the marked previews in a browser
+  (`node tests/richdiff.mjs`).
 
 ## Testing
 

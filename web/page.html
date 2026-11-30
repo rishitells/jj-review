@@ -130,6 +130,44 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2
    Wrap lines is on, as in the diffs. */
 .preview [data-markdown="code-block"] pre { max-height: none; font-size: 12.5px; line-height: 1.75; }
 .preview[data-wrap] [data-markdown="code-block"] :is(pre, pre code) { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A preview that marks what changed (RichPreview): an added or changed part is tinted green, a removed one is put back
+   in place, tinted red, its text struck through; text and list items also carry a bar in the margin. Lists mark their items (the tint reaching behind the bullet) and
+   tables their rows; framed blocks (code, diagrams, tables) take the colour in their frame too. */
+.preview[data-rich] { --added: color-mix(in oklab, var(--green) 11%, transparent); --removed: color-mix(in oklab, var(--red) 10%, transparent); }
+.preview[data-rich] [data-change] { border-radius: 4px; }
+.preview[data-rich] :is(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, hr, section)[data-change] { margin-inline: -8px; padding-inline: 8px; }
+.preview[data-rich] [data-change="added"] { background: var(--added); }
+.preview[data-rich] [data-change="removed"] { background: var(--removed); }
+.preview[data-rich] li[data-change] { border-radius: 0 4px 4px 0; }
+.preview[data-rich] li[data-change="added"] { box-shadow: -1.5em 0 0 var(--added); }
+.preview[data-rich] li[data-change="removed"] { box-shadow: -1.5em 0 0 var(--removed); }
+.preview[data-rich] [data-change="removed"]:is(p, h1, h2, h3, h4, h5, h6, li, blockquote, tr) {
+  text-decoration: line-through; text-decoration-color: color-mix(in oklab, var(--red) 55%, transparent); text-decoration-thickness: 1px; }
+.preview[data-rich] :is([data-markdown="code-block"], [data-markdown="table"])[data-change="added"] { border-color: color-mix(in oklab, var(--green) 45%, var(--line)); }
+.preview[data-rich] :is([data-markdown="code-block"], [data-markdown="table"])[data-change="removed"] { border-color: color-mix(in oklab, var(--red) 45%, var(--line)); opacity: 0.75; }
+/* A bar against the tint's left edge (the tint squared off there to meet it): for text blocks and list items (framed
+   blocks show the change in their frame, rows in their cells). */
+.preview[data-rich] :is(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, hr, section, li)[data-change] { position: relative; border-radius: 0 4px 4px 0; }
+.preview[data-rich] :is(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, hr, section, li)[data-change]::before { content: ""; position: absolute;
+  top: 0; bottom: 0; left: -3px; width: 3px; border-radius: 2px 0 0 2px; background: var(--green); }
+.preview[data-rich] :is(p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, hr, section, li)[data-change="removed"]::before { background: var(--red); }
+.preview[data-rich] li[data-change]::before { left: calc(-1.5em - 3px); }
+.preview[data-rich] tr[data-change] > * { background: var(--added); }
+.preview[data-rich] tr[data-change="removed"] > * { background: var(--removed); }
+/* The run the jumper just moved to, outlined for a moment. */
+.preview[data-rich] [data-change-current] { outline: 2px solid var(--bar); outline-offset: 3px; transition: outline-color 0.6s; }
+@media (prefers-reduced-motion: reduce) { .preview[data-rich] [data-change-current] { transition: none; } }
+/* A change that renders the same says so above the preview. */
+.rich-note { margin: 16px 28px 0; padding: 8px 12px; border-radius: 6px; background: var(--surface-2); font-size: 13px; color: var(--text-2); }
+.rich-note button { border: 0; padding: 0; background: none; font: inherit; color: var(--text); text-decoration: underline; cursor: pointer; }
+/* The header's jumper: "2 of 5" between previous and next, as quiet as the buttons beside it. */
+.jump { display: inline-flex; align-items: center; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
+.jump button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: var(--text-3); cursor: pointer; }
+.jump button:hover { color: var(--text); background: var(--surface-2); }
+.jump button:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px; }
+.jump svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.jump-count { padding: 0 4px; font: 500 12px/1.6 var(--font); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Line numbers are a column of their own, so a wrapped line would put them out of step: wrapped, a block shows none. */
 .preview[data-wrap] [data-markdown="code-block"] [data-markdown="line-numbers"] { display: none; }
 /* A Mermaid diagram sits in the code block's frame, drawn in the page's ink: boxes in its surfaces, lines a softer

@@ -1,7 +1,7 @@
 import { parseDiffFromFile, resolveTheme } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import { FileTree, useFileTree } from "@pierre/trees/react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Markdown } from "@pierre/words/react";
@@ -10,6 +10,7 @@ import { createMermaidPlugin } from "@pierre/words/mermaid";
 import { render as renderMermaid } from "pele";
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from "react-resizable-panels";
 
+import { richDiff } from "./richdiff.js";
 import { THEME_GROUPS, THEMES, themeOf } from "./themes/themes.js";
 
 // The page asks the review server for its data, and hears from it when jj records an operation.
@@ -71,11 +72,21 @@ const previewSource = (kind, text) => (kind === "mermaid" ? `\`\`\`\`mermaid\n${
 // page's fonts; the page's styles give them its colours, so they follow the theme and mode without being drawn again.
 // A diagram shrinks to fit its frame down to three quarters of its size, where its labels still read; past that it
 // scrolls sideways instead.
+// Drawn diagrams are kept by source (the newest 64), so a preview that renders the old and the new version, or renders
+// again on a live update, draws an unchanged diagram once.
+const drawnDiagrams = new Map();
 const drawMermaid = {
   render(code, options) {
-    const drawn = renderMermaid(code, options);
-    const fit = `max-width:100%;min-width:${Math.ceil(drawn.width * 0.75)}px;height:auto;`;
-    return { ...drawn, svg: drawn.svg.replace(' style="', ` style="${fit}`) };
+    const key = `${JSON.stringify(options)}\n${code}`;
+    let drawn = drawnDiagrams.get(key);
+    if (!drawn) {
+      drawn = renderMermaid(code, options);
+      const fit = `max-width:100%;min-width:${Math.ceil(drawn.width * 0.75)}px;height:auto;`;
+      drawn = { ...drawn, svg: drawn.svg.replace(' style="', ` style="${fit}`) };
+      drawnDiagrams.set(key, drawn);
+      if (drawnDiagrams.size > 64) drawnDiagrams.delete(drawnDiagrams.keys().next().value);
+    }
+    return drawn;
   },
 };
 // A table squeezed for room shares it out by how much each column could use, so a short label ("Unit 0") wraps while
@@ -245,6 +256,131 @@ function useNearScreen() {
   return [near, ref];
 }
 
+// Which view a previewable file opens in. A new, copied or only renamed file reads best rendered; an edited one opens in
+// Preview too, which marks what changed (RichPreview); a deleted one opens in Diff.
+function opensInPreview(file) {
+  if (file.status === "deleted") return false;
+  return true;
+}
+
+// A file that existed before and changed previews as the new version with its changes marked; anything else (new,
+// copied, only renamed) previews as it is.
+const marksChanges = (file) => file.status !== "added" && file.status !== "copied" && file.old !== file.new;
+
+// Pierre's code block buttons, for a preview rendered outside its Markdown component: Copy and Download, as there.
+function onCodeAction(event) {
+  const button = event.target.closest("button[data-code-action]");
+  if (!button || button.disabled) return;
+  const block = button.closest('[data-markdown="code-block"]');
+  const code = block?.dataset.code ?? block?.querySelector("pre code")?.textContent ?? "";
+  if (button.dataset.codeAction === "copy") {
+    navigator.clipboard
+      ?.writeText(code)
+      .then(() => {
+        button.textContent = "Copied";
+        setTimeout(() => (button.textContent = "Copy"), 2000);
+      })
+      .catch(() => {});
+    return;
+  }
+  const language = /^[a-z0-9]+$/i.test(block?.dataset.language ?? "") ? block.dataset.language : "txt";
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" }));
+  link.download = `code.${language}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+// The preview of a file that changed: its new version with what changed marked (see richdiff.js). It reports how many
+// runs of changes there are, for the header's jumper. If marking the changes fails, it shows the plain preview.
+function RichPreview({ file, kind, plugins, wrap, onChanges, onShowDiff }) {
+  const result = useMemo(() => {
+    try {
+      const source = (text) => (text ? previewSource(kind, text) : "");
+      return richDiff(source(file.old), source(file.status === "deleted" ? "" : file.new), {
+        plugins,
+        components: MARKDOWN_COMPONENTS,
+      });
+    } catch (err) {
+      console.error(`Couldn't mark the changes in ${file.path}; showing it as it is:`, err);
+      return null;
+    }
+  }, [file.old, file.new, file.status, file.path, kind, plugins]);
+  const groups = result?.groups ?? 0;
+  useEffect(() => onChanges(groups), [groups, onChanges]);
+  // The marked HTML is put in place only when it changes, so the page's other updates (the jumper moving, a theme
+  // switch elsewhere) leave its DOM alone: a "Copied" label or the jumper's outline isn't wiped mid-way.
+  const box = useRef(null);
+  const shown = useRef(null);
+  useLayoutEffect(() => {
+    if (!box.current || !result || shown.current === result.html) return;
+    box.current.innerHTML = result.html;
+    shown.current = result.html;
+  }, [result]);
+  if (!result) return <PlainPreview file={file} kind={kind} plugins={plugins} wrap={wrap} />;
+  return (
+    <>
+      {groups === 0 && (
+        <p className="rich-note">
+          No change shows when rendered: this edit only changes how the Markdown is written.{" "}
+          <button type="button" onClick={onShowDiff}>
+            Show the diff
+          </button>
+        </p>
+      )}
+      <div
+        className="preview"
+        data-markdown="root"
+        data-rich=""
+        data-wrap={wrap || undefined}
+        onClick={onCodeAction}
+        ref={box}
+      />
+    </>
+  );
+}
+
+function PlainPreview({ file, kind, plugins, wrap }) {
+  return (
+    <Markdown className="preview" data-wrap={wrap || undefined} mode="static" plugins={plugins} components={MARKDOWN_COMPONENTS}>
+      {previewSource(kind, file.status === "deleted" ? file.old : file.new)}
+    </Markdown>
+  );
+}
+
+// "2 of 5 changes" with previous and next, for a preview that marks changes: each press scrolls to that run of changes
+// and briefly outlines it.
+function ChangeJumper({ path, count, at, onMove }) {
+  const go = (step) => {
+    const next = (at + step + count) % count;
+    onMove(next);
+    const section = document.querySelector(`.file[data-path="${CSS.escape(path)}"]`);
+    const target = section?.querySelector(`[data-change-group="${next}"]`);
+    if (!target) return;
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.setAttribute("data-change-current", "");
+    setTimeout(() => target.removeAttribute("data-change-current"), 1400);
+  };
+  return (
+    <span className="jump" role="group" aria-label="Changes in this file">
+      <button type="button" aria-label="Previous change" title="Previous change" onClick={() => go(-1)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m4.5 10 3.5-3.5 3.5 3.5" />
+        </svg>
+      </button>
+      <span className="jump-count" aria-live="polite">
+        {at < 0 ? count : at + 1}
+        {at < 0 ? (count === 1 ? " change" : " changes") : ` of ${count}`}
+      </span>
+      <button type="button" aria-label="Next change" title="Next change" onClick={() => go(1)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m4.5 6 3.5 3.5 3.5-3.5" />
+        </svg>
+      </button>
+    </span>
+  );
+}
+
 function FileBlock({ file, display, themeId, mode, plugins, viewed, previewed, onToggleViewed, onTogglePreview }) {
   const [near, ref] = useNearScreen();
   // A file folds when it's viewed; the chevron overrides that either way until Viewed is toggled again.
@@ -254,6 +390,13 @@ function FileBlock({ file, display, themeId, mode, plugins, viewed, previewed, o
   const fileDiff = parsedDiff(file);
   const kind = previewKind(file.path);
   const showPreview = Boolean(kind) && previewed && !folded;
+  const rich = showPreview && marksChanges(file);
+  const [changes, setChanges] = useState(0);
+  const [changeAt, setChangeAt] = useState(-1);
+  const reportChanges = useCallback((count) => {
+    setChanges(count);
+    setChangeAt(-1);
+  }, []);
   return (
     <section className="file" data-path={file.path} data-preview={showPreview || undefined} data-folded={folded || undefined} ref={ref}>
       {near ? (
@@ -276,6 +419,7 @@ function FileBlock({ file, display, themeId, mode, plugins, viewed, previewed, o
           )}
           renderHeaderMetadata={() => (
             <span className="file-actions">
+              {rich && changes > 0 && <ChangeJumper path={file.path} count={changes} at={changeAt} onMove={setChangeAt} />}
               {kind && (
                 <span className="show" role="group" aria-label="Show">
                   <Toggle label="Diff" pressed={!previewed} onChange={() => onTogglePreview(file.path, false)} />
@@ -305,17 +449,17 @@ function FileBlock({ file, display, themeId, mode, plugins, viewed, previewed, o
       ) : (
         <div style={{ height: estimatedHeight(fileDiff, folded, display.diffStyle) }} />
       )}
-      {near && showPreview && (
-        <Markdown
-          className="preview"
-          data-wrap={display.wrap || undefined}
-          mode="static"
+      {near && showPreview && rich && (
+        <RichPreview
+          file={file}
+          kind={kind}
           plugins={plugins}
-          components={MARKDOWN_COMPONENTS}
-        >
-          {previewSource(kind, file.status === "deleted" ? file.old : file.new)}
-        </Markdown>
+          wrap={display.wrap}
+          onChanges={reportChanges}
+          onShowDiff={() => onTogglePreview(file.path, false)}
+        />
       )}
+      {near && showPreview && !rich && <PlainPreview file={file} kind={kind} plugins={plugins} wrap={display.wrap} />}
     </section>
   );
 }
@@ -331,15 +475,9 @@ function forgetOthers(files) {
 function Diffs({ change, viewerRef, display, themeId, mode, viewed, onToggleViewed }) {
   useEffect(() => forgetOthers(change.files), [change]);
   const plugins = useMarkdownPlugins(themeId);
-  // Markdown files open in Preview; these are the ones switched to Diff.
-  const [diffed, setDiffed] = useState(() => new Set());
-  const togglePreview = (path, on) =>
-    setDiffed((current) => {
-      const next = new Set(current);
-      if (on) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  // Each previewable file opens as opensInPreview says; switching it with Diff and Preview is kept here, per file.
+  const [chosen, setChosen] = useState(() => new Map());
+  const togglePreview = (path, on) => setChosen((current) => new Map(current).set(path, on));
   return (
     <div className="diffs" ref={viewerRef}>
       {change.files
@@ -353,7 +491,7 @@ function Diffs({ change, viewerRef, display, themeId, mode, viewed, onToggleView
             mode={mode}
             plugins={plugins}
             viewed={viewed.has(f.path)}
-            previewed={!diffed.has(f.path)}
+            previewed={chosen.get(f.path) ?? opensInPreview(f)}
             onToggleViewed={onToggleViewed}
             onTogglePreview={togglePreview}
           />
