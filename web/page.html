@@ -154,6 +154,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2
 .preview[data-rich] li[data-change]::before { left: calc(-1.5em - 3px); }
 .preview[data-rich] tr[data-change] > * { background: var(--added); }
 .preview[data-rich] tr[data-change="removed"] > * { background: var(--removed); }
+/* Long runs of unchanged blocks are folded, as a diff folds unchanged lines: a quiet bar says how many, and opens them
+   in place; Expand all shows everything. Folded blocks keep their place, so the page's layout rules still apply. */
+.preview[data-rich]:not([data-expand-all]) [data-folded] { display: none !important; }
+.preview[data-rich][data-expand-all] [data-fold] { display: none; }
+.preview[data-rich] [data-fold] { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0.9em 0; padding: 6px 12px;
+  border: 0; border-radius: 6px; background: var(--surface-2); font: 500 12px/1.6 var(--font); color: var(--text-3); cursor: pointer; text-align: left; }
+.preview[data-rich] [data-fold]::before { content: ""; width: 12px; height: 12px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6 3-3 3 3M5 10l3 3 3-3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6 3-3 3 3M5 10l3 3 3-3'/%3E%3C/svg%3E") center / contain no-repeat; }
+.preview[data-rich] [data-fold]:hover { color: var(--text); }
+.preview[data-rich] [data-fold]:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px; }
 /* The run the jumper just moved to, outlined for a moment. */
 .preview[data-rich] [data-change-current] { outline: 2px solid var(--bar); outline-offset: 3px; transition: outline-color 0.6s; }
 @media (prefers-reduced-motion: reduce) { .preview[data-rich] [data-change-current] { transition: none; } }

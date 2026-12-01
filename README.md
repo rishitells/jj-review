@@ -22,8 +22,10 @@ and keeps it current until you stop it with Ctrl-C.
 - **Markdown:** a Markdown file opens in Preview, rendered in place of its diff
   ([@pierre/words](https://diffs.com/docs#words)), with tables, task lists and code; Diff in its header shows the diff.
   A file that changed previews its new version with the changes marked: added and changed parts tinted green, removed
-  ones put back in place, tinted red and struck through, down to the edited list item or table row. Arrows in the header
-  move between the changes. Both versions are rendered and the renderings compared (`web/richdiff.js`), so a change
+  ones put back in place, tinted red and struck through, down to the edited list item or table row. Long runs of
+  unchanged blocks fold around the changes, as a diff folds unchanged lines, keeping a block of context and the nearest
+  heading; a fold opens on click, and Expand all shows the whole document. Arrows in the header move between the
+  changes. Both versions are rendered and the renderings compared (`web/richdiff.js`), so a change
   that renders the same, such as re-wrapping a paragraph, marks nothing and says so. A deleted file opens in Diff.
   Mermaid blocks are drawn as diagrams ([Pele](https://github.com/obsidianmd/pele)) in the page's colours, and a
   `.mmd` or `.mermaid` file previews as its diagram. A block that doesn't parse shows its code. Code blocks are

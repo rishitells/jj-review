@@ -267,8 +267,16 @@ function opensInPreview(file) {
 // copied, only renamed) previews as it is.
 const marksChanges = (file) => file.status !== "added" && file.status !== "copied" && file.old !== file.new;
 
-// Pierre's code block buttons, for a preview rendered outside its Markdown component: Copy and Download, as there.
-function onCodeAction(event) {
+// A marked preview's buttons. A folded run of unchanged blocks opens in place. Pierre's code block buttons, Copy and
+// Download, work as they do in its Markdown component.
+function onPreviewClick(event) {
+  const fold = event.target.closest("button[data-fold]");
+  if (fold) {
+    const root = fold.closest("[data-rich]");
+    for (const block of root.querySelectorAll(`[data-folded="${fold.dataset.fold}"]`)) block.removeAttribute("data-folded");
+    fold.remove();
+    return;
+  }
   const button = event.target.closest("button[data-code-action]");
   if (!button || button.disabled) return;
   const block = button.closest('[data-markdown="code-block"]');
@@ -293,7 +301,7 @@ function onCodeAction(event) {
 
 // The preview of a file that changed: its new version with what changed marked (see richdiff.js). It reports how many
 // runs of changes there are, for the header's jumper. If marking the changes fails, it shows the plain preview.
-function RichPreview({ file, kind, plugins, wrap, onChanges, onShowDiff }) {
+function RichPreview({ file, kind, plugins, wrap, expandAll, onChanges, onShowDiff }) {
   const result = useMemo(() => {
     try {
       const source = (text) => (text ? previewSource(kind, text) : "");
@@ -333,7 +341,8 @@ function RichPreview({ file, kind, plugins, wrap, onChanges, onShowDiff }) {
         data-markdown="root"
         data-rich=""
         data-wrap={wrap || undefined}
-        onClick={onCodeAction}
+        data-expand-all={expandAll || undefined}
+        onClick={onPreviewClick}
         ref={box}
       />
     </>
@@ -455,6 +464,7 @@ function FileBlock({ file, display, themeId, mode, plugins, viewed, previewed, o
           kind={kind}
           plugins={plugins}
           wrap={display.wrap}
+          expandAll={display.expandAll}
           onChanges={reportChanges}
           onShowDiff={() => onTogglePreview(file.path, false)}
         />

@@ -22,14 +22,20 @@ export function renderMarkdown(source, options) {
 /**
  * The new version's rendering with its changes from the old one marked. `groups` counts the runs of changes, in
  * document order: the first element of each run carries data-change-group="<index>", for moving between them.
+ *
+ * Long stretches of unchanged top-level blocks are folded, as a diff folds unchanged lines: each change keeps
+ * `context` blocks either side and the nearest heading above it, and every other run of at least `minFold` blocks is
+ * hidden (data-folded="<run>") behind a button (data-fold="<run>", with data-count) placed where the run starts.
+ * `folds` counts them. A document with no change folds nothing.
  */
-export function richDiff(oldSource, newSource, options) {
+export function richDiff(oldSource, newSource, options, { context = 1, minFold = 3 } = {}) {
   const before = parse(renderMarkdown(oldSource, options));
   const after = parse(renderMarkdown(newSource, options));
   const root = document.createElement("div");
   merge(blocksOf(before), blocksOf(after), root, 0);
+  const folds = fold(root, context, minFold);
   const groups = numberGroups(root);
-  return { html: root.innerHTML, groups };
+  return { html: root.innerHTML, groups, folds };
 }
 
 function parse(html) {
@@ -173,6 +179,49 @@ function number(list) {
 function mark(node, kind) {
   node.setAttribute("data-change", kind);
   return node;
+}
+
+const HEADING = /^H[1-6]$/;
+const changed = (node) => node.hasAttribute("data-change") || node.querySelector("[data-change]") !== null;
+
+// Which top-level blocks stay in view: every changed one, `context` blocks either side of it, and the nearest heading
+// above it, so a change is read with what surrounds it and where it sits. The rest is folded in runs.
+function fold(root, context, minFold) {
+  const blocks = blocksOf(root);
+  const shown = blocks.map(changed);
+  if (!shown.includes(true)) return 0;
+  blocks.forEach((block, i) => {
+    if (!changed(block)) return;
+    for (let k = Math.max(0, i - context); k <= Math.min(blocks.length - 1, i + context); k++) shown[k] = true;
+    for (let k = i - 1; k >= 0; k--) {
+      if (HEADING.test(blocks[k].tagName)) {
+        shown[k] = true;
+        break;
+      }
+    }
+  });
+  let folds = 0;
+  for (let i = 0; i < blocks.length; ) {
+    if (shown[i]) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < blocks.length && !shown[end]) end++;
+    if (end - i >= minFold) {
+      const id = String(folds++);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.fold = id;
+      button.dataset.count = String(end - i);
+      button.textContent = `${end - i} unchanged ${end - i === 1 ? "block" : "blocks"}`;
+      button.setAttribute("aria-label", `Show ${end - i} unchanged blocks`);
+      blocks[i].before(button);
+      for (let k = i; k < end; k++) blocks[k].dataset.folded = id;
+    }
+    i = end;
+  }
+  return folds;
 }
 
 // Runs of marked siblings are one change each; the first of each run is numbered, in document order.

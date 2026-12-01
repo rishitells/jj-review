@@ -15,7 +15,7 @@ const entry = `
   import { render } from "pele";
   const options = { plugins: { mermaid: createMermaidPlugin({ render }) } };
   window.check = (before, after) => {
-    const { html, groups } = richDiff(before, after, options);
+    const { html, groups, folds } = richDiff(before, after, options);
     const root = document.createElement("div");
     root.innerHTML = html;
     const marks = [...root.querySelectorAll("[data-change]")].map((el) => {
@@ -26,7 +26,12 @@ const entry = `
     // Each run of changes is findable in the HTML, numbered from 0 in order.
     const starts = [...root.querySelectorAll("[data-change-group]")].map((el) => Number(el.dataset.changeGroup));
     const findable = starts.length === groups && starts.every((n, i) => n === i);
-    return { groups, marks, values, findable };
+    // What stays in view at the top level (folded blocks left out, a fold as "…N"), and the folds' sizes.
+    const visible = [...root.children]
+      .filter((el) => !el.hasAttribute("data-folded"))
+      .map((el) => (el.dataset.fold ? "…" + el.dataset.count : (el.dataset.change ? el.dataset.change + " " : "") + el.textContent.replace(/\\s+/g, " ").trim().slice(0, 12)));
+    const foldsOk = folds === root.querySelectorAll("[data-fold]").length;
+    return { groups, marks, values, findable, visible, foldsOk };
   };
   window.time = (before, after) => {
     const start = performance.now();
@@ -38,6 +43,8 @@ const entry = `
 const doc = (...blocks) => blocks.join("\n\n") + "\n";
 const list = (items) => items.map((item) => `- ${item}`).join("\n");
 const table = (rows) => ["| Unit | Tests |", "|---|---|", ...rows.map(([a, b]) => `| ${a} | ${b} |`)].join("\n");
+
+const paragraphs = (from, to) => Array.from({ length: to - from }, (_, i) => `Paragraph ${from + i}.`);
 
 const CASES = [
   ["the same document marks nothing", doc("# A", "Text."), doc("# A", "Text."), { groups: 0, marks: [] }],
@@ -143,6 +150,38 @@ const CASES = [
   ],
   ["a deleted file is all removed", doc("# A", "Text."), "", { groups: 1, marks: ["removed h1 A", "removed p Text."] }],
   ["an added file is all added", "", doc("# A", "Text."), { groups: 1, marks: ["added h1 A", "added p Text."] }],
+  [
+    "a change deep in a long document folds what's around it, keeping its heading and a block either side",
+    doc("# Title", ...paragraphs(0, 40)),
+    doc("# Title", ...paragraphs(0, 20), "Paragraph 20, edited.", ...paragraphs(21, 40)),
+    {
+      groups: 1,
+      marks: ["removed p Paragraph 20.", "added p Paragraph 20, edited."],
+      visible: ["Title", "…19", "Paragraph 19", "removed Paragraph 20", "added Paragraph 20", "Paragraph 21", "…18"],
+    },
+  ],
+  [
+    "the nearest heading above a change stays, an earlier one folds with its text",
+    doc("# One", ...paragraphs(0, 6), "## Two", ...paragraphs(6, 12)),
+    doc("# One", ...paragraphs(0, 6), "## Two", ...paragraphs(6, 10), "Paragraph 10, edited.", "Paragraph 11."),
+    {
+      groups: 1,
+      marks: ["removed p Paragraph 10.", "added p Paragraph 10, edited."],
+      visible: ["…7", "Two", "…3", "Paragraph 9.", "removed Paragraph 10", "added Paragraph 10", "Paragraph 11"],
+    },
+  ],
+  [
+    "a short run between two changes isn't folded",
+    doc(...paragraphs(0, 6)),
+    doc("Paragraph 0, edited.", ...paragraphs(1, 4), "Paragraph 4, edited.", "Paragraph 5."),
+    { groups: 2, marks: ["removed p Paragraph 0.", "added p Paragraph 0, edited.", "removed p Paragraph 4.", "added p Paragraph 4, edited."], visible: ["removed Paragraph 0.", "added Paragraph 0,", "Paragraph 1.", "Paragraph 2.", "Paragraph 3.", "removed Paragraph 4.", "added Paragraph 4,", "Paragraph 5."] },
+  ],
+  [
+    "a document that renders the same folds nothing",
+    doc(...paragraphs(0, 30)),
+    doc(...paragraphs(0, 30)).replace("Paragraph 3.", "Paragraph\n3."),
+    { groups: 0, marks: [], visible: paragraphs(0, 30).map((p) => p.slice(0, 12)) },
+  ],
 ];
 
 const bundle = await build({
@@ -163,6 +202,9 @@ for (const [name, before, after, expected] of CASES) {
   const problems = [];
   if (got.groups !== expected.groups) problems.push(`groups ${got.groups}, expected ${expected.groups}`);
   if (!got.findable) problems.push("the runs of changes aren't numbered in the HTML");
+  if (!got.foldsOk) problems.push("the fold count doesn't match the folds in the HTML");
+  if (expected.visible && JSON.stringify(got.visible) !== JSON.stringify(expected.visible))
+    problems.push(`in view ${JSON.stringify(got.visible)}`);
   if (JSON.stringify(got.marks) !== JSON.stringify(expected.marks)) problems.push(`marks ${JSON.stringify(got.marks)}`);
   if (expected.values && JSON.stringify(got.values) !== JSON.stringify(expected.values))
     problems.push(`numbers ${JSON.stringify(got.values)}, expected ${JSON.stringify(expected.values)}`);
