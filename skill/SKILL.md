@@ -9,7 +9,7 @@ description: "Open Jujutsu (jj) changes in jj-review, a live local review page, 
 The user reads the page; you choose what's on it.
 
 Turn what they describe into a revset, the same language as `jj log -r`. With no argument it shows the stack they're
-in. Otherwise reach for whatever fits: `trunk():: ~ trunk()` for everything on main, `bookmarks(substring:"H2-160")`
+in. Otherwise reach for whatever fits: `trunk():: ~ trunk()` for everything on main, `bookmarks(substring:"PROJ-42")`
 for a ticket, `mine()`, `files("…")`, `description(substring:"…")`, `committer_date(…)`, joined with `&` and `|`.
 Check it with `jj log -r` first so the page shows what they meant, and tell them the revset you used.
 
